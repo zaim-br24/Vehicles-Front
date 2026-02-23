@@ -160,7 +160,7 @@ export default function CategoriesPage() {
 
         <table className="w-full text-left">
           <thead>
-            <tr className="border-b">
+            <tr className="border-b  border-gray-300">
               <th className="py-2">Image</th>
               <th>Name</th>
               <th>Actions</th>
@@ -169,7 +169,7 @@ export default function CategoriesPage() {
 
           <tbody>
             {categories.map((cat) => (
-              <tr key={cat._id} className="border-b">
+              <tr key={cat._id} className="border-b border-gray-200">
                 <td className="py-2">
                   <img
                     src={cat.image?.url}
@@ -181,13 +181,13 @@ export default function CategoriesPage() {
                 <td className="space-x-4">
                   <button
                     onClick={() => handleEdit(cat)}
-                    className="text-blue-600"
+                    className="text-blue-600  cursor-pointer hover:bg-blue-200 p-1  rounded-md"
                   >
                     Edit
                   </button>
                   <button
                     onClick={() => handleDelete(cat._id)}
-                    className="text-red-600"
+                    className="text-red-600 hover:bg-red-200 p-1 rounded-md cursor-pointer"
                   >
                     Delete
                   </button>
