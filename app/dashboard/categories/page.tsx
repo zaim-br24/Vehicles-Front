@@ -34,6 +34,15 @@ export default function CategoriesPage() {
     fetchCategories();
   }, []);
 
+  // Cleanup preview URL
+  useEffect(() => {
+    return () => {
+      if (imagePreview?.startsWith("blob:")) {
+        URL.revokeObjectURL(imagePreview);
+      }
+    };
+  }, [imagePreview]);
+
   // Handle image selection
   const handleImageChange = (file: File | null) => {
     setImage(file);
@@ -46,12 +55,20 @@ export default function CategoriesPage() {
     }
   };
 
+  // Reset form state
+  const resetForm = () => {
+    setName("");
+    setImage(null);
+    setImagePreview(null);
+    setEditingId(null);
+  };
+
   // Create or Update
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!name.trim()) return;
-    if (!editingId && !image) return; // require image only on create
+    if (!editingId && !image) return; // image required only for create
 
     const formData = new FormData();
     formData.append("name", JSON.stringify({ en: name }));
@@ -70,13 +87,8 @@ export default function CategoriesPage() {
         throw new Error(err.message || "Something went wrong");
       }
 
-      // Reset form
-      setName("");
-      setImage(null);
-      setImagePreview(null);
-      setEditingId(null);
-
-      fetchCategories();
+      await fetchCategories();
+      resetForm();
     } catch (err) {
       console.error("SUBMIT ERROR:", err);
       alert("Failed to save category");
@@ -90,9 +102,7 @@ export default function CategoriesPage() {
     if (!confirm("Delete this category?")) return;
 
     try {
-      await fetch(`${API}/${id}`, {
-        method: "DELETE",
-      });
+      await fetch(`${API}/${id}`, { method: "DELETE" });
       fetchCategories();
     } catch (err) {
       console.error(err);
@@ -103,18 +113,30 @@ export default function CategoriesPage() {
   const handleEdit = (category: Category) => {
     setName(category.name.en);
     setEditingId(category._id);
+    setImage(null); // important: reset new image
     setImagePreview(category.image?.url || null);
   };
 
-  const isCreateDisabled = loading || !name.trim() || (!editingId && !image); // disable if creating without image
+  const isDisabled = loading || !name.trim() || (!editingId && !image);
 
   return (
     <div className="space-y-10">
       {/* Form */}
       <div className="bg-white p-6 rounded-xl shadow max-w-2xl">
-        <h1 className="text-2xl font-bold mb-6">
-          {editingId ? "Edit Category" : "Add Category"}
-        </h1>
+        <div className="flex items-center justify-between mb-6">
+          <h1 className="text-2xl font-bold">
+            {editingId ? "Edit Category" : "Add Category"}
+          </h1>
+
+          {editingId && (
+            <button
+              onClick={resetForm}
+              className="text-sm text-gray-500 hover:text-black"
+            >
+              Cancel
+            </button>
+          )}
+        </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <input
@@ -122,7 +144,7 @@ export default function CategoriesPage() {
             placeholder="Category name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full border p-2 rounded"
+            className="w-full border border-gray-300 p-2 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
             required
           />
 
@@ -136,20 +158,26 @@ export default function CategoriesPage() {
             <img
               src={imagePreview}
               alt="Preview"
-              className="w-32 h-32 object-cover rounded mt-2"
+              className="w-32 h-32 object-cover rounded mt-2 border"
             />
           )}
 
           <button
             type="submit"
-            disabled={isCreateDisabled}
+            disabled={isDisabled}
             className={`px-6 py-2 rounded text-white transition ${
-              isCreateDisabled
+              isDisabled
                 ? "bg-gray-400 cursor-not-allowed"
                 : "bg-blue-600 hover:bg-blue-700"
             }`}
           >
-            {loading ? "Uploading..." : editingId ? "Update" : "Create"}
+            {loading
+              ? editingId
+                ? "Updating..."
+                : "Uploading..."
+              : editingId
+              ? "Update Category"
+              : "Create Category"}
           </button>
         </form>
       </div>
@@ -160,7 +188,7 @@ export default function CategoriesPage() {
 
         <table className="w-full text-left">
           <thead>
-            <tr className="border-b  border-gray-300">
+            <tr className="border-b border-gray-300">
               <th className="py-2">Image</th>
               <th>Name</th>
               <th>Actions</th>
@@ -181,13 +209,14 @@ export default function CategoriesPage() {
                 <td className="space-x-4">
                   <button
                     onClick={() => handleEdit(cat)}
-                    className="text-blue-600  cursor-pointer hover:bg-blue-200 p-1  rounded-md"
+                    className="text-blue-600 hover:bg-blue-100 px-2 py-1 rounded"
                   >
                     Edit
                   </button>
+
                   <button
                     onClick={() => handleDelete(cat._id)}
-                    className="text-red-600 hover:bg-red-200 p-1 rounded-md cursor-pointer"
+                    className="text-red-600 hover:bg-red-100 px-2 py-1 rounded"
                   >
                     Delete
                   </button>
