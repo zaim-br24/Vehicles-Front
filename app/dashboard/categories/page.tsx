@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
+import imageCompression from "browser-image-compression";
 
 interface Category {
   _id: string;
@@ -9,24 +10,33 @@ interface Category {
 }
 
 export default function CategoriesPage() {
+  const API = "http://localhost:5000/api/categories";
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const [categories, setCategories] = useState<Category[]>([]);
+  const [tableLoading, setTableLoading] = useState(true);
+
   const [name, setName] = useState("");
   const [image, setImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+
   const [loading, setLoading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [showForm, setShowForm] = useState(false);
 
-  const API = "http://localhost:5000/api/categories";
-
-  // Fetch categories
+  /* ---------------- FETCH ---------------- */
   const fetchCategories = async () => {
     try {
+      setTableLoading(true);
       const res = await fetch(API);
-      if (!res.ok) throw new Error("Failed to fetch categories");
       const data = await res.json();
       setCategories(data);
-    } catch (error) {
-      console.error("FETCH ERROR:", error);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setTableLoading(false);
     }
   };
 
@@ -34,200 +44,239 @@ export default function CategoriesPage() {
     fetchCategories();
   }, []);
 
-  // Cleanup preview URL
-  useEffect(() => {
-    return () => {
-      if (imagePreview?.startsWith("blob:")) {
-        URL.revokeObjectURL(imagePreview);
-      }
-    };
-  }, [imagePreview]);
-
-  // Handle image selection
-  const handleImageChange = (file: File | null) => {
-    setImage(file);
-
-    if (file) {
-      const previewUrl = URL.createObjectURL(file);
-      setImagePreview(previewUrl);
-    } else {
-      setImagePreview(null);
-    }
+  /* ---------------- IMAGE COMPRESSION ---------------- */
+  const compressImage = async (file: File) => {
+    return await imageCompression(file, {
+      maxSizeMB: 1,
+      maxWidthOrHeight: 1600,
+      useWebWorker: true,
+    });
   };
 
-  // Reset form state
+  const handleFile = async (file: File) => {
+    const compressed = await compressImage(file);
+    setImage(compressed);
+    setImagePreview(URL.createObjectURL(compressed));
+  };
+
+  /* ---------------- RESET ---------------- */
   const resetForm = () => {
     setName("");
     setImage(null);
     setImagePreview(null);
     setEditingId(null);
+    setShowForm(false);
+    setUploadProgress(0);
   };
 
-  // Create or Update
+  /* ---------------- SUBMIT ---------------- */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
     if (!name.trim()) return;
-    if (!editingId && !image) return; // image required only for create
+    if (!editingId && !image) return;
 
     const formData = new FormData();
     formData.append("name", JSON.stringify({ en: name }));
     if (image) formData.append("image", image);
 
-    try {
-      setLoading(true);
+    setLoading(true);
 
-      const res = await fetch(editingId ? `${API}/${editingId}` : API, {
-        method: editingId ? "PUT" : "POST",
-        body: formData,
-      });
+    const xhr = new XMLHttpRequest();
+    xhr.open(
+      editingId ? "PUT" : "POST",
+      editingId ? `${API}/${editingId}` : API
+    );
 
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.message || "Something went wrong");
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        const percent = (event.loaded / event.total) * 100;
+        setUploadProgress(Math.round(percent));
       }
+    };
 
-      await fetchCategories();
-      resetForm();
-    } catch (err) {
-      console.error("SUBMIT ERROR:", err);
-      alert("Failed to save category");
-    } finally {
+    xhr.onload = async () => {
       setLoading(false);
-    }
+      if (xhr.status === 200 || xhr.status === 201) {
+        await fetchCategories();
+        resetForm();
+      } else {
+        alert("Failed to save category");
+      }
+    };
+
+    xhr.send(formData);
   };
 
-  // Delete
+  /* ---------------- DELETE ---------------- */
   const handleDelete = async (id: string) => {
     if (!confirm("Delete this category?")) return;
-
-    try {
-      await fetch(`${API}/${id}`, { method: "DELETE" });
-      fetchCategories();
-    } catch (err) {
-      console.error(err);
-    }
+    await fetch(`${API}/${id}`, { method: "DELETE" });
+    fetchCategories();
   };
 
-  // Start edit
+  /* ---------------- EDIT ---------------- */
   const handleEdit = (category: Category) => {
     setName(category.name.en);
     setEditingId(category._id);
-    setImage(null); // important: reset new image
     setImagePreview(category.image?.url || null);
+    setShowForm(true);
   };
 
   const isDisabled = loading || !name.trim() || (!editingId && !image);
 
   return (
-    <div className="space-y-10">
-      {/* Form */}
-      <div className="bg-white p-6 rounded-xl shadow max-w-2xl">
-        <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-bold">
-            {editingId ? "Edit Category" : "Add Category"}
-          </h1>
-
-          {editingId && (
+    <div className="space-y-8">
+      {/* ---------------- FORM ---------------- */}
+      {showForm && (
+        <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 animate-fade-in max-w-2xl">
+          <div className="flex justify-between mb-6">
+            <h1 className="text-2xl font-semibold">
+              {editingId ? "Edit Category" : "Create Category"}
+            </h1>
             <button
               onClick={resetForm}
-              className="text-sm text-gray-500 hover:text-black"
+              className="text-gray-400 hover:text-black"
             >
               Cancel
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-6">
+            <input
+              type="text"
+              placeholder="Category name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-blue-500"
+              required
+            />
+
+            {/* Drag & Drop */}
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (e.dataTransfer.files[0]) {
+                  handleFile(e.dataTransfer.files[0]);
+                }
+              }}
+              className="w-full h-48 border-2 border-dashed border-gray-300 rounded-2xl flex flex-col items-center justify-center hover:border-blue-500 transition relative"
+            >
+              {imagePreview ? (
+                <img
+                  src={imagePreview}
+                  className="absolute inset-0 w-full h-full object-cover rounded-2xl"
+                />
+              ) : (
+                <>
+                  <p className="text-gray-400 mb-3">Drag & Drop Image</p>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-4 py-2 bg-blue-600 text-white rounded-lg"
+                  >
+                    Browse File
+                  </button>
+                </>
+              )}
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  if (e.target.files?.[0]) {
+                    handleFile(e.target.files[0]);
+                  }
+                }}
+              />
+            </div>
+
+            {loading && (
+              <div className="w-full bg-gray-200 rounded-full h-3">
+                <div
+                  className="bg-blue-600 h-3 rounded-full transition-all"
+                  style={{ width: `${uploadProgress}%` }}
+                />
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isDisabled}
+              className="w-full py-3 rounded-xl bg-blue-600 text-white hover:bg-blue-700 transition"
+            >
+              {loading
+                ? `Uploading ${uploadProgress}%`
+                : editingId
+                ? "Update Category"
+                : "Create Category"}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* ---------------- TABLE ---------------- */}
+      <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100">
+        <div className="flex justify-between mb-6">
+          <h2 className="text-xl font-semibold">All Categories</h2>
+
+          {!showForm && (
+            <button
+              onClick={() => setShowForm(true)}
+              className="bg-blue-600 text-white px-4 py-2 rounded-lg"
+            >
+              + Add Category
             </button>
           )}
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <input
-            type="text"
-            placeholder="Category name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="w-full border border-gray-300 p-2 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-            required
-          />
-
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(e) => handleImageChange(e.target.files?.[0] || null)}
-          />
-
-          {imagePreview && (
-            <img
-              src={imagePreview}
-              alt="Preview"
-              className="w-32 h-32 object-cover rounded mt-2 border"
-            />
-          )}
-
-          <button
-            type="submit"
-            disabled={isDisabled}
-            className={`px-6 py-2 rounded text-white transition ${
-              isDisabled
-                ? "bg-gray-400 cursor-not-allowed"
-                : "bg-blue-600 hover:bg-blue-700"
-            }`}
-          >
-            {loading
-              ? editingId
-                ? "Updating..."
-                : "Uploading..."
-              : editingId
-              ? "Update Category"
-              : "Create Category"}
-          </button>
-        </form>
-      </div>
-
-      {/* Table */}
-      <div className="bg-white p-6 rounded-xl shadow">
-        <h2 className="text-xl font-bold mb-6">All Categories</h2>
-
-        <table className="w-full text-left">
-          <thead>
-            <tr className="border-b border-gray-300">
-              <th className="py-2">Image</th>
-              <th>Name</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {categories.map((cat) => (
-              <tr key={cat._id} className="border-b border-gray-200">
-                <td className="py-2">
-                  <img
-                    src={cat.image?.url}
-                    alt=""
-                    className="w-16 h-16 object-cover rounded"
-                  />
-                </td>
-                <td>{cat.name?.en}</td>
-                <td className="space-x-4">
-                  <button
-                    onClick={() => handleEdit(cat)}
-                    className="text-blue-600 hover:bg-blue-100 px-2 py-1 rounded"
-                  >
-                    Edit
-                  </button>
-
-                  <button
-                    onClick={() => handleDelete(cat._id)}
-                    className="text-red-600 hover:bg-red-100 px-2 py-1 rounded"
-                  >
-                    Delete
-                  </button>
-                </td>
+        {tableLoading ? (
+          <div className="space-y-4">
+            <div className="h-16 bg-gray-200 animate-pulse rounded-xl" />
+            <div className="h-16 bg-gray-200 animate-pulse rounded-xl" />
+            <div className="h-16 bg-gray-200 animate-pulse rounded-xl" />
+          </div>
+        ) : categories.length === 0 ? (
+          <p className="text-gray-500">No categories found.</p>
+        ) : (
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b border-gray-200">
+                <th className="py-3">Image</th>
+                <th>Name</th>
+                <th>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-
-        {categories.length === 0 && (
-          <p className="text-gray-500 mt-4">No categories found.</p>
+            </thead>
+            <tbody>
+              {categories.map((cat) => (
+                <tr key={cat._id} className="border-b border-gray-100">
+                  <td className="py-3">
+                    <img
+                      src={cat.image?.url}
+                      className="w-16 h-16 object-cover rounded-lg"
+                    />
+                  </td>
+                  <td>{cat.name.en}</td>
+                  <td className="space-x-2">
+                    <button
+                      onClick={() => handleEdit(cat)}
+                      className="flex-1 text-center text-blue-600 p-2  rounded-xl bg-blue-100 hover:bg-blue-300 transition"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      onClick={() => handleDelete(cat._id)}
+                      className="flex-1 text-center text-red-600 p-2 rounded-xl bg-red-100 hover:bg-red-300 transition"
+                    >
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </div>
     </div>
