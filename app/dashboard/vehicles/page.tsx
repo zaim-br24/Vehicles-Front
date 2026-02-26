@@ -15,8 +15,10 @@ export default function VehiclesPage() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
 
   const fetchVehicles = async () => {
-    const res = await fetch("http://localhost:5000/api/vehicles");
+    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/vehicles/all`);
+
     const data = await res.json();
+    console.log(data);  
     setVehicles(data);
   };
 
@@ -27,7 +29,7 @@ export default function VehiclesPage() {
   const handleDelete = async (id: string) => {
     if (!confirm("Are you sure?")) return;
 
-    await fetch(`http://localhost:5000/api/vehicles/${id}`, {
+    await fetch(`${process.env.NEXT_PUBLIC_API_URL}/vehicles/${id}`, {
       method: "DELETE",
     });
 

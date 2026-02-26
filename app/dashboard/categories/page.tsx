@@ -10,7 +10,7 @@ interface Category {
 }
 
 export default function CategoriesPage() {
-  const API = "http://localhost:5000/api/categories";
+  const API = `${process.env.NEXT_PUBLIC_API_URL}/categories`;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 

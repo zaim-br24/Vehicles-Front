@@ -36,7 +36,9 @@ export default function CreateVehiclePage() {
   useEffect(() => {
     const fetchCategories = async () => {
       try {
-        const res = await fetch("http://localhost:5000/api/categories");
+        const API = `${process.env.NEXT_PUBLIC_API_URL}/categories`;
+
+        const res = await fetch(API);
         const data = await res.json();
         setCategories(data);
       } catch (err) {
@@ -68,7 +70,7 @@ export default function CreateVehiclePage() {
   const handleGalleryFiles = async (files: FileList | File[]) => {
     const fileArray = Array.from(files);
     const compressedFiles = await Promise.all(
-      fileArray.map((file) => compressImage(file))
+      fileArray.map((file) => compressImage(file)),
     );
 
     setGallery(compressedFiles);
@@ -94,9 +96,9 @@ export default function CreateVehiclePage() {
     gallery.forEach((file) => formData.append("gallery", file));
 
     setLoading(true);
-
+    const API = `${process.env.NEXT_PUBLIC_API_URL}/vehicles`;
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "http://localhost:5000/api/vehicles");
+    xhr.open("POST", API);
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) {

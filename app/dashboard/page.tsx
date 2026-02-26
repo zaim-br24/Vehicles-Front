@@ -19,13 +19,13 @@ export default function DashboardPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [recentUpload, setRecentUpload] = useState<Vehicle | null>(null);
 
-  const API = "http://localhost:5000/api";
+  const API = `${process.env.NEXT_PUBLIC_API_URL}`;
 
   useEffect(() => {
     const fetchData = async () => {
       try {
         const [vehRes, catRes] = await Promise.all([
-          fetch(`${API}/vehicles`),
+          fetch(`${API}/vehicles/all`),
           fetch(`${API}/categories`),
         ]);
 

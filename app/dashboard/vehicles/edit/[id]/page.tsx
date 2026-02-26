@@ -44,7 +44,7 @@ export default function EditVehiclePage() {
   const [loading, setLoading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
-  const API = "http://localhost:5000/api";
+  const API = `${process.env.NEXT_PUBLIC_API_URL}`;
 
   // Fetch vehicle & categories
   useEffect(() => {
@@ -95,8 +95,8 @@ export default function EditVehiclePage() {
 
     const compressedArr = await Promise.all(
       arr.map((f) =>
-        imageCompression(f, { maxSizeMB: 1, maxWidthOrHeight: 1024 })
-      )
+        imageCompression(f, { maxSizeMB: 1, maxWidthOrHeight: 1024 }),
+      ),
     );
 
     setGalleryFiles((prev) => [...prev, ...compressedArr]);
@@ -111,7 +111,7 @@ export default function EditVehiclePage() {
     setRemoveGalleryIds((prev) =>
       prev.includes(publicId)
         ? prev.filter((id) => id !== publicId)
-        : [...prev, publicId]
+        : [...prev, publicId],
     );
   };
 
